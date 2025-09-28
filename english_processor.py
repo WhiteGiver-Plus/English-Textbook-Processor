@@ -195,9 +195,6 @@ class EnglishMarkdownProcessor:
                 result = self.process_paragraph(para)
                 results.append(result)
 
-        # 生成多种输出格式
-        formatted_output = self.format_comprehensive_output(results)
-
         if save_files:
             # 确保输出目录存在
             self.output_dir.mkdir(parents=True, exist_ok=True)
