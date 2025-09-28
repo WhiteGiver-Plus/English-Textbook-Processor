@@ -222,60 +222,8 @@ class EnglishMarkdownProcessor:
             print(f"- {vocab_file.name} (词汇表)")
 
         return {
-            'formatted_output': formatted_output,
             'results': results
         }
-
-    def format_comprehensive_output(self, results: List[Dict[str, Any]]) -> str:
-        """格式化综合输出"""
-        output_parts = []
-
-        # 标题
-        output_parts.append("# 英文学习处理结果\n")
-        output_parts.append(f"**处理时间:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-        output_parts.append(f"**处理段落数:** {len(results)}\n")
-        output_parts.append("---\n")
-
-        # 详细内容
-        for i, result in enumerate(results, 1):
-            output_parts.append(f"\n## 段落 {i}\n")
-            output_parts.append(f"**原文:**\n{result['original']}\n")
-            output_parts.append(f"**翻译:**\n{result['translation']}\n")
-
-            if result['vocabulary']:
-                output_parts.append(f"**词汇解析:**")
-                for vocab in result['vocabulary']:
-                    output_parts.append(f"• {vocab}")
-                output_parts.append("")
-
-            if result['others']:
-                output_parts.append(f"**其他解析:**")
-                output_parts.append(result['others'])
-                output_parts.append("")
-
-        # 词汇汇总表
-        if total_vocab > 0:
-            output_parts.append("\n---\n")
-            output_parts.append("## 词汇汇总表\n")
-
-            all_vocabulary = []
-            for result in results:
-                all_vocabulary.extend(result['vocabulary'])
-
-            unique_vocab = sorted(list(set(all_vocabulary)))
-
-            output_parts.append("| 词汇 | 音标 | 释义 |")
-            output_parts.append("|------|------|------|")
-
-            for vocab in unique_vocab:
-                parts = vocab.split(' - ')
-                if len(parts) >= 3:
-                    word = parts[0]
-                    pronunciation = parts[1]
-                    meaning = ' - '.join(parts[2:])
-                    output_parts.append(f"| {word} | {pronunciation} | {meaning} |")
-
-        return '\n'.join(output_parts)
 
     def format_output(self, result: Dict[str, str]) -> str:
         """格式化输出"""
