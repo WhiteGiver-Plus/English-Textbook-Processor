@@ -47,7 +47,7 @@ def process_file(input_file: str, config_file: str = "config.yaml"):
     output_dir = config_manager.get_output_dir(input_file)
     print(f"输入文件: {input_file}")
     print(f"输出目录: {output_dir}")
-    print(f"API密钥: {api_key[:5]}..." if len(api_key) > 5 else "API密钥: 已设置")
+    print(f"API密钥: {api_key[:5]}..." if len(api_key) > 5 else "API密钥过短,请确认是否忘记设置")
 
     try:
         # 创建处理器
