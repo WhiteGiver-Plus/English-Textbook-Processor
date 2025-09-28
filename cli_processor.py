@@ -69,9 +69,7 @@ def process_file(input_file: str, config_file: str = "config.yaml"):
         )
 
         print(f"\n处理完成!")
-        print(f"段落数: {result['statistics']['total_paragraphs']}")
-        print(f"词汇数: {result['statistics']['total_vocabulary']}")
-        print(f"平均难度: {result['statistics']['avg_difficulty']:.1f}")
+        print(f"段落数: {len(result['results'])}")
 
         return True
 

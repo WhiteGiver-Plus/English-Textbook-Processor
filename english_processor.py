@@ -30,49 +30,10 @@ class EnglishMarkdownProcessor:
 
     def load_prompt_config(self, prompt_file: str = "prompt.txt"):
         """从指定文件加载提示词"""
-        try:
-            with open(prompt_file, 'r', encoding='utf-8') as f:
-                self.base_prompt = f.read().strip()
-            if not self.base_prompt:
-                self.base_prompt = self.get_default_prompt()
-        except FileNotFoundError:
-            self.base_prompt = self.get_default_prompt()
-
-    def get_default_prompt(self) -> str:
-        return """你是一个专业的英文学习助手。我会给你一段英文文本，请严格按照以下格式处理：
-
-1. 提供准确、自然的中文翻译
-2. 标注所有高中以上难度的词汇，包括：
-   - 单个难词（专业术语、复杂词汇、生僻词、学术词汇等）
-   - 固定短语和搭配（如：take into account, in terms of等）
-   - 习语和惯用语
-   - 多词动词短语
-3. 每个词汇/短语需要提供：音标、词性、中文释义
-4. 不要遗漏任何难词或难理解的短语
-
-返回格式必须如下，严格使用这个格式（参考示例）：
-
-示例输入：
-"The implementation of machine learning algorithms requires meticulous attention to data preprocessing and feature engineering."
-
-示例输出：
-机器学习算法的实施需要对数据预处理和特征工程给予细致的关注。
-
-[词汇解析]
-• implementation - /ˌɪmplɪmenˈteɪʃən/ (n.) 实施；执行
-• machine learning - /məˈʃiːn ˈlɜːrnɪŋ/ (n.) [计算机] 机器学习
-• algorithm - /ˈælɡərɪðəm/ (n.) [计算机] 算法
-• meticulous - /məˈtɪkjələs/ (adj.) 细致的；一丝不苟的
-• attention - /əˈtenʃən/ (n.) 注意；关注
-• preprocessing - /ˌpriːˈprəʊsesɪŋ/ (n.) [计算机] 预处理
-• feature engineering - /ˈfiːtʃər ˌendʒɪˈnɪrɪŋ/ (n.) [机器学习] 特征工程
-• take into account - /teɪk ˈɪntə əˈkaʊnt/ (短语) 考虑到；顾及
-
-注意：
-- 词汇解析部分必须完整，不能省略
-- 要包含短语和固定搭配
-- 专业术语要标注所属领域
-- 音标要准确"""
+        with open(prompt_file, 'r', encoding='utf-8') as f:
+            self.base_prompt = f.read().strip()
+        if not self.base_prompt:
+            print("Warning: No prompt found")
 
     def split_paragraphs(self, text: str, min_chars: int = 1000) -> List[str]:
         """智能分段：合并小段直到达到最小字符数"""
@@ -124,7 +85,8 @@ class EnglishMarkdownProcessor:
             return {
                 'original': paragraph,
                 'translation': f"翻译失败: {str(e)}",
-                'vocabulary': []
+                'vocabulary': [],
+                'others': ''
             }
 
     def parse_result(self, result: str, original: str) -> Dict[str, str]:
@@ -136,38 +98,47 @@ class EnglishMarkdownProcessor:
             'original': original,
             'translation': '',
             'vocabulary': [],
-            'timestamp': '',
-            'difficulty_score': 0
+            'others': '',
+            'timestamp': ''
         }
 
         # 查找各部分
         translation_start = -1
         vocab_start = -1
+        others_start = -1
 
         for i, line in enumerate(lines):
             if '词汇解析' in line or '词汇：' in line or '生词：' in line:
                 vocab_start = i
-                break
+            elif '其他解析' in line or '其他：' in line:
+                others_start = i
             elif line.strip() and not line.startswith('[') and translation_start == -1:
                 translation_start = i
 
         # 提取翻译
-        if translation_start >= 0 and vocab_start > translation_start:
-            parsed['translation'] = '\n'.join(lines[translation_start:vocab_start]).strip()
-        elif translation_start >= 0 and vocab_start == -1:
-            # 如果没有找到词汇解析部分，但找到了翻译，就把翻译后面的所有内容作为翻译
-            parsed['translation'] = '\n'.join(lines[translation_start:]).strip()
+        if translation_start >= 0:
+            if vocab_start > translation_start:
+                parsed['translation'] = '\n'.join(lines[translation_start:vocab_start]).strip()
+            elif others_start > translation_start:
+                parsed['translation'] = '\n'.join(lines[translation_start:others_start]).strip()
+            else:
+                # 如果没有找到词汇解析或其他解析部分，就把翻译后面的所有内容作为翻译
+                parsed['translation'] = '\n'.join(lines[translation_start:]).strip()
 
         # 提取词汇
         if vocab_start > 0:
-            for line in lines[vocab_start + 1:]:
+            vocab_end = others_start if others_start > vocab_start else len(lines)
+            for line in lines[vocab_start + 1:vocab_end]:
                 line = line.strip()
                 if line.startswith('•'):
                     vocab_item = line[1:].strip()
                     if vocab_item and len(vocab_item.split('-')) >= 2:
                         parsed['vocabulary'].append(vocab_item)
 
-        parsed['difficulty_score'] = len(parsed['vocabulary'])
+        # 提取其他解析
+        if others_start > 0:
+            parsed['others'] = '\n'.join(lines[others_start + 1:]).strip()
+
         return parsed
 
     def process_paragraphs_parallel(self, paragraphs: List[str]) -> List[Dict[str, str]]:
@@ -190,7 +161,8 @@ class EnglishMarkdownProcessor:
                     completed_results.append((paragraphs.index(para), {
                         'original': para,
                         'translation': f'处理失败: {str(e)}',
-                        'vocabulary': []
+                        'vocabulary': [],
+                        'others': ''
                     }))
 
             # 按原始顺序排序结果
@@ -251,23 +223,17 @@ class EnglishMarkdownProcessor:
 
         return {
             'formatted_output': formatted_output,
-            'results': results,
-            'statistics': {
-                'total_paragraphs': len(results),
-                'total_vocabulary': sum(len(r['vocabulary']) for r in results),
-                'avg_difficulty': sum(r.get('difficulty_score', 0) for r in results) / len(results) if results else 0
-            }
+            'results': results
         }
 
     def format_comprehensive_output(self, results: List[Dict[str, Any]]) -> str:
         """格式化综合输出"""
         output_parts = []
 
-        # 标题和统计
-        total_vocab = sum(len(r['vocabulary']) for r in results)
+        # 标题
         output_parts.append("# 英文学习处理结果\n")
         output_parts.append(f"**处理时间:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-        output_parts.append(f"**段落数:** {len(results)}  |  **词汇数:** {total_vocab}\n")
+        output_parts.append(f"**处理段落数:** {len(results)}\n")
         output_parts.append("---\n")
 
         # 详细内容
@@ -280,6 +246,11 @@ class EnglishMarkdownProcessor:
                 output_parts.append(f"**词汇解析:**")
                 for vocab in result['vocabulary']:
                     output_parts.append(f"• {vocab}")
+                output_parts.append("")
+
+            if result['others']:
+                output_parts.append(f"**其他解析:**")
+                output_parts.append(result['others'])
                 output_parts.append("")
 
         # 词汇汇总表
@@ -317,6 +288,10 @@ class EnglishMarkdownProcessor:
             for vocab in result['vocabulary']:
                 output.append(f"• {vocab}")
 
+        if result['others']:
+            output.append(f"\n**其他解析：**")
+            output.append(result['others'])
+
         return '\n'.join(output)
 
     def save_to_json(self, results: List[Dict[str, Any]], filename: Path):
@@ -324,9 +299,7 @@ class EnglishMarkdownProcessor:
         output_data = {
             'metadata': {
                 'processed_at': datetime.now().isoformat(),
-                'total_paragraphs': len(results),
-                'total_vocabulary': sum(len(r['vocabulary']) for r in results),
-                'avg_difficulty': sum(r.get('difficulty_score', 0) for r in results) / len(results) if results else 0
+                'total_paragraphs': len(results)
             },
             'results': results
         }
@@ -351,27 +324,12 @@ class EnglishMarkdownProcessor:
                         f.write(f"• {vocab}\n")
                     f.write("\n")
 
+                if result['others']:
+                    f.write(f"**其他解析:**\n")
+                    f.write(f"{result['others']}\n\n")
+
                 f.write("-"*15)
                 f.write('\n\n')
-            # 词汇汇总
-            f.write(f"## 词汇汇总表\n\n")
-            all_vocabulary = []
-            for result in results:
-                all_vocabulary.extend(result['vocabulary'])
-
-            # 去重并按字母排序
-            unique_vocab = sorted(list(set(all_vocabulary)))
-
-            f.write("| 词汇 | 音标 | 词性 | 释义 |\n")
-            f.write("|------|------|------|------|\n")
-
-            for vocab in unique_vocab:
-                parts = vocab.split(' - ')
-                if len(parts) >= 3:
-                    word = parts[0]
-                    pronunciation = parts[1]
-                    meaning = ' - '.join(parts[2:])
-                    f.write(f"| {word} | {pronunciation} | {meaning} |\n")
 
     def create_vocabulary_json(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:
         """创建词汇学习的JSON数据结构"""
@@ -403,7 +361,6 @@ class EnglishMarkdownProcessor:
                     }
 
         return {
-            'vocabulary_count': len(vocabulary_dict),
             'vocabulary': vocabulary_dict,
             'created_at': datetime.now().isoformat()
         }
