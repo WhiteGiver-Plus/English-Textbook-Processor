@@ -1,0 +1,22 @@
+# 英文学习工具配置文件
+
+# API配置
+api:
+  base_url: "https://api.moonshot.cn/v1"
+  api_key: "sk-slsFXBXhePYpJcxkfQSRDvaEQzLBwgmHdkdbAQVDAMx8oBLP"  # 留空则使用环境变量
+  model: "kimi-k2-0905-preview"
+
+# 处理配置
+processing:
+  min_chars: 1000
+  parallel: true
+  max_workers: 5
+
+# 输出配置
+output:
+  output_dir: "output"
+  save_files: true
+
+# Prompt配置
+prompt:
+  file_path: "prompt.txt"  # prompt文件路径

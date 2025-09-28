@@ -2,18 +2,20 @@ import json
 import re
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import List, Dict, Tuple, Any
 from openai import OpenAI
 import concurrent.futures
 import threading
 
 class EnglishMarkdownProcessor:
-    def __init__(self, api_key: str, base_url: str, model: str = "kimi-k2-0905-preview", max_workers: int = 5):
+    def __init__(self, api_key: str, base_url: str, model: str = "kimi-k2-0905-preview", max_workers: int = 5, output_dir: Path = None, prompt_file: str = "prompt.txt"):
         self.api_key = api_key
         self.base_url = base_url
         self.model = model
         self.max_workers = max_workers
-        self.load_prompt_config()
+        self.output_dir = output_dir or Path("output")
+        self.load_prompt_config(prompt_file)
         # 使用线程本地存储为每个线程创建独立的客户端
         self._local = threading.local()
 
@@ -26,16 +28,15 @@ class EnglishMarkdownProcessor:
             )
         return self._local.client
 
-    def load_prompt_config(self):
-        """加载提示词配置"""
+    def load_prompt_config(self, prompt_file: str = "prompt.txt"):
+        """从指定文件加载提示词"""
         try:
-            with open('prompt_config.json', 'r', encoding='utf-8') as f:
-                config = json.load(f)
-            self.base_prompt = config.get('base_prompt', self.get_default_prompt())
-            self.difficulty_level = config.get('difficulty_level', '高中以上')
+            with open(prompt_file, 'r', encoding='utf-8') as f:
+                self.base_prompt = f.read().strip()
+            if not self.base_prompt:
+                self.base_prompt = self.get_default_prompt()
         except FileNotFoundError:
             self.base_prompt = self.get_default_prompt()
-            self.difficulty_level = '高中以上'
 
     def get_default_prompt(self) -> str:
         return """你是一个专业的英文学习助手。我会给你一段英文文本，请严格按照以下格式处理：
@@ -226,21 +227,27 @@ class EnglishMarkdownProcessor:
         formatted_output = self.format_comprehensive_output(results)
 
         if save_files:
+            # 确保输出目录存在
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+
             # 保存JSON格式
-            self.save_to_json(results, f"{output_prefix}_results.json")
+            json_file = self.output_dir / f"{output_prefix}_results.json"
+            self.save_to_json(results, json_file)
 
             # 保存Markdown格式
-            self.save_to_markdown(results, f"{output_prefix}_notes.md")
+            md_file = self.output_dir / f"{output_prefix}_notes.md"
+            self.save_to_markdown(results, md_file)
 
             # 保存词汇表
+            vocab_file = self.output_dir / f"{output_prefix}_vocabulary.json"
             vocab_data = self.create_vocabulary_json(results)
-            with open(f"{output_prefix}_vocabulary.json", 'w', encoding='utf-8') as f:
+            with open(vocab_file, 'w', encoding='utf-8') as f:
                 json.dump(vocab_data, f, ensure_ascii=False, indent=2)
 
-            print(f"文件已保存：")
-            print(f"- {output_prefix}_results.json (完整数据)")
-            print(f"- {output_prefix}_notes.md (可读笔记)")
-            print(f"- {output_prefix}_vocabulary.json (词汇表)")
+            print(f"文件已保存到 {self.output_dir}:")
+            print(f"- {json_file.name} (完整数据)")
+            print(f"- {md_file.name} (可读笔记)")
+            print(f"- {vocab_file.name} (词汇表)")
 
         return {
             'formatted_output': formatted_output,
@@ -312,7 +319,7 @@ class EnglishMarkdownProcessor:
 
         return '\n'.join(output)
 
-    def save_to_json(self, results: List[Dict[str, Any]], filename: str):
+    def save_to_json(self, results: List[Dict[str, Any]], filename: Path):
         """保存处理结果到JSON文件"""
         output_data = {
             'metadata': {
@@ -327,7 +334,7 @@ class EnglishMarkdownProcessor:
         with open(filename, 'w', encoding='utf-8') as f:
             json.dump(output_data, f, ensure_ascii=False, indent=2)
 
-    def save_to_markdown(self, results: List[Dict[str, Any]], filename: str):
+    def save_to_markdown(self, results: List[Dict[str, Any]], filename: Path):
         """保存处理结果到Markdown文件"""
         with open(filename, 'w', encoding='utf-8') as f:
             f.write(f"# 英文学习笔记\n\n")
@@ -400,43 +407,3 @@ class EnglishMarkdownProcessor:
             'vocabulary': vocabulary_dict,
             'created_at': datetime.now().isoformat()
         }
-
-    def save_prompt_template(self, custom_prompt: str):
-        """保存自定义提示词"""
-        config = {
-            'base_prompt': custom_prompt,
-            'difficulty_level': self.difficulty_level,
-            'annotation_style': '详细',
-            'additional_requirements': '用户自定义'
-        }
-
-        with open('prompt_config.json', 'w', encoding='utf-8') as f:
-            json.dump(config, f, ensure_ascii=False, indent=2)
-
-        self.load_prompt_config()
-
-# 使用示例
-def main():
-    # 配置API
-    API_KEY = "your_api_key_here"  # 替换为你的API密钥
-    BASE_URL = "https://api.moonshot.cn/v1"
-
-    processor = EnglishMarkdownProcessor(API_KEY, BASE_URL)
-
-    # 示例markdown内容
-    sample_text = """
-The rapid proliferation of artificial intelligence technologies has precipitated unprecedented challenges in the realm of data privacy and algorithmic transparency. Contemporary machine learning models, particularly deep neural networks, operate as veritable black boxes, rendering their decision-making processes opaque to human scrutiny.
-
-This epistemological opacity engenders profound ethical dilemmas, especially when such systems are deployed in critical domains like healthcare diagnostics or judicial decision-making. The exigency for explainable AI has thus become paramount, demanding interdisciplinary collaboration between computer scientists, ethicists, and policy-makers.
-    """
-
-    # 处理内容
-    result = processor.process_markdown(sample_text)
-    print(result)
-
-    # 保存结果到文件
-    with open('processed_output.md', 'w', encoding='utf-8') as f:
-        f.write(result)
-
-if __name__ == "__main__":
-    main()
